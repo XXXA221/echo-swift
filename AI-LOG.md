@@ -1,0 +1,23 @@
+# AI assistance log
+
+Kept from day one for the Swift Student Challenge disclosure rule:
+AI tools may assist with specific tasks if fully disclosed, the
+written answers must be the entrant's own, and the entrant must
+understand the app.
+
+## 2026-12-30 — core prototype (step 3 of the design process)
+
+- Concept, positioning, and design decisions: the entrant
+  (chose ECHO over other candidates; proposed the AR / blind-user
+  angle; approved the step-by-step design process).
+- Research assistance (Muse): echolocation science, existing
+  products, prior winning entries, safety-claim boundaries,
+  summarized in the design notes.
+- Code assistance (Muse): wrote the first low-fidelity SwiftUI
+  prototype in this repository (Canvas ripple reveal, synthesized
+  ping/echo audio with distance + direction encoding), adapted the
+  Xcode project and CI workflow from the earlier cloud-build check,
+  and ran the cloud build verification.
+- To do by the entrant: read and understand every file, change at
+  least the scene layout and sound parameters by hand, run user
+  interviews, and write all submission answers personally.
