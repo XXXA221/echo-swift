@@ -21,3 +21,12 @@ understand the app.
 - To do by the entrant: read and understand every file, change at
   least the scene layout and sound parameters by hand, run user
   interviews, and write all submission answers personally.
+
+## 2026-12-30 — 3D version
+
+- Design change by the entrant: the room must be real 3D, not flat
+  2D line art ("it should be three-dimensional").
+- Code assistance (Muse): rewrote the prototype with SceneKit —
+  a dark 3D room, furniture built from simple boxes, an expanding
+  wireframe wave sphere, objects glowing as the wave reaches them,
+  drag to orbit the camera. Sound encoding unchanged.

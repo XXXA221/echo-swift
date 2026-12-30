@@ -1,92 +1,229 @@
 import SwiftUI
+import SceneKit
 import AVFoundation
 
-// MARK: - ECHO core prototype (step 3, low fidelity)
+// MARK: - ECHO core prototype, 3D version (step 3, low fidelity)
 //
 // One verb only: ping.
-// Tap anywhere -> a ripple spreads from you (bottom center) ->
-// objects light up as the ripple passes over them -> afterglow fades,
-// the way an echo fades from memory.
+// You stand in a dark 3D room. Tap anywhere -> a sound wave expands
+// from you as a sphere -> each object glows as the wave reaches it ->
+// the glow fades, the way an echo fades from memory.
+// Drag to look around the room.
 //
 // Sound encodes three things (and only three):
 //   distance  -> echo delay   (closer echoes return sooner)
 //   direction -> stereo pan   (left object, left ear)
 //   material  -> pitch        (wood low, metal bright, cloth soft)
+//
+// Material colors: wood = yellow, metal = blue, cloth = purple.
 
 // MARK: - Scene data
 
-/// One object in the dark room, drawn as simple line segments.
-/// Coordinates are normalized: x and y both run 0...1 across the screen,
-/// so the scene works on any screen size.
+/// One object in the room. `position` is its center in meters,
+/// used for the echo distance and stereo pan.
 struct RoomObject {
     let name: String
-    let color: Color          // material color: wood yellow, metal blue, cloth purple
-    let pitch: Double         // material pitch in Hz
-    let center: CGPoint       // normalized center, used for distance + pan
-    let segments: [(CGPoint, CGPoint)]  // normalized line segments
+    let color: UIColor
+    let pitch: Double          // material pitch in Hz
+    let position: SCNVector3
 }
 
-/// The room: a wooden chair, a wooden table, a metal door, a cloth sofa.
+/// Where you stand in the room. The wave starts here.
+let listenerPosition = SCNVector3(0, 1.4, 2.8)
+/// Wave speed in meters per second (slowed down so you can watch it).
+let waveSpeed: Float = 3.2
+
 let roomObjects: [RoomObject] = [
-    RoomObject(
-        name: "chair", color: .yellow, pitch: 520,
-        center: CGPoint(x: 0.24, y: 0.55),
-        segments: [
-            // backrest
-            (CGPoint(x: 0.17, y: 0.38), CGPoint(x: 0.17, y: 0.58)),
-            (CGPoint(x: 0.17, y: 0.38), CGPoint(x: 0.29, y: 0.38)),
-            (CGPoint(x: 0.29, y: 0.38), CGPoint(x: 0.29, y: 0.58)),
-            (CGPoint(x: 0.17, y: 0.48), CGPoint(x: 0.29, y: 0.48)),
-            // seat
-            (CGPoint(x: 0.15, y: 0.58), CGPoint(x: 0.32, y: 0.58)),
-            // legs
-            (CGPoint(x: 0.17, y: 0.58), CGPoint(x: 0.17, y: 0.76)),
-            (CGPoint(x: 0.30, y: 0.58), CGPoint(x: 0.30, y: 0.76)),
-        ]),
-    RoomObject(
-        name: "table", color: .yellow, pitch: 440,
-        center: CGPoint(x: 0.52, y: 0.66),
-        segments: [
-            // tabletop
-            (CGPoint(x: 0.40, y: 0.60), CGPoint(x: 0.64, y: 0.60)),
-            (CGPoint(x: 0.40, y: 0.60), CGPoint(x: 0.44, y: 0.55)),
-            (CGPoint(x: 0.64, y: 0.60), CGPoint(x: 0.60, y: 0.55)),
-            (CGPoint(x: 0.44, y: 0.55), CGPoint(x: 0.60, y: 0.55)),
-            // legs
-            (CGPoint(x: 0.42, y: 0.60), CGPoint(x: 0.42, y: 0.78)),
-            (CGPoint(x: 0.62, y: 0.60), CGPoint(x: 0.62, y: 0.78)),
-        ]),
-    RoomObject(
-        name: "door", color: .blue, pitch: 880,
-        center: CGPoint(x: 0.83, y: 0.50),
-        segments: [
-            // door frame
-            (CGPoint(x: 0.75, y: 0.28), CGPoint(x: 0.75, y: 0.78)),
-            (CGPoint(x: 0.75, y: 0.28), CGPoint(x: 0.91, y: 0.28)),
-            (CGPoint(x: 0.91, y: 0.28), CGPoint(x: 0.91, y: 0.78)),
-            (CGPoint(x: 0.75, y: 0.78), CGPoint(x: 0.91, y: 0.78)),
-            // inner panel + handle
-            (CGPoint(x: 0.78, y: 0.33), CGPoint(x: 0.78, y: 0.73)),
-            (CGPoint(x: 0.78, y: 0.33), CGPoint(x: 0.88, y: 0.33)),
-            (CGPoint(x: 0.88, y: 0.33), CGPoint(x: 0.88, y: 0.73)),
-            (CGPoint(x: 0.78, y: 0.73), CGPoint(x: 0.88, y: 0.73)),
-            (CGPoint(x: 0.855, y: 0.53), CGPoint(x: 0.885, y: 0.53)),
-        ]),
-    RoomObject(
-        name: "sofa", color: .purple, pitch: 330,
-        center: CGPoint(x: 0.50, y: 0.32),
-        segments: [
-            // back + arms + seat
-            (CGPoint(x: 0.38, y: 0.26), CGPoint(x: 0.62, y: 0.26)),
-            (CGPoint(x: 0.38, y: 0.26), CGPoint(x: 0.38, y: 0.40)),
-            (CGPoint(x: 0.62, y: 0.26), CGPoint(x: 0.62, y: 0.40)),
-            (CGPoint(x: 0.36, y: 0.34), CGPoint(x: 0.64, y: 0.34)),
-            (CGPoint(x: 0.36, y: 0.34), CGPoint(x: 0.36, y: 0.44)),
-            (CGPoint(x: 0.64, y: 0.34), CGPoint(x: 0.64, y: 0.44)),
-            (CGPoint(x: 0.36, y: 0.44), CGPoint(x: 0.64, y: 0.44)),
-            (CGPoint(x: 0.50, y: 0.26), CGPoint(x: 0.50, y: 0.34)),
-        ]),
+    RoomObject(name: "chair", color: .systemYellow, pitch: 520,
+               position: SCNVector3(-1.7, 0.6, -0.8)),
+    RoomObject(name: "table", color: .systemYellow, pitch: 440,
+               position: SCNVector3(0.3, 0.6, -2.0)),
+    RoomObject(name: "sofa", color: .systemPurple, pitch: 330,
+               position: SCNVector3(-1.8, 0.6, -4.2)),
+    RoomObject(name: "door", color: .systemBlue, pitch: 880,
+               position: SCNVector3(2.2, 1.1, -4.9)),
 ]
+
+func distance(from a: SCNVector3, to b: SCNVector3) -> Float {
+    let dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z
+    return sqrt(dx * dx + dy * dy + dz * dz)
+}
+
+// MARK: - Building the 3D room
+
+/// Collects every material of one object so we can glow them together.
+final class GlowGroup {
+    var materials: [SCNMaterial] = []
+    let arrival: Double   // seconds after the ping when the wave arrives
+    init(object: RoomObject) {
+        arrival = Double(distance(from: listenerPosition, to: object.position) / waveSpeed)
+    }
+}
+
+final class EchoScene {
+    let scene = SCNScene()
+    let cameraNode = SCNNode()
+    let waveNode = SCNNode()
+    private let waveMaterial = SCNMaterial()
+    var glowGroups: [GlowGroup] = []
+
+    init() {
+        scene.background.contents = UIColor.black
+
+        // Faint light so shapes have a hint of form even before glowing.
+        let ambient = SCNNode()
+        ambient.light = SCNLight()
+        ambient.light?.type = .ambient
+        ambient.light?.intensity = 120
+        ambient.light?.color = UIColor(white: 0.35, alpha: 1)
+        scene.rootNode.addChildNode(ambient)
+
+        buildRoom()
+        for object in roomObjects {
+            scene.rootNode.addChildNode(buildObject(object))
+        }
+
+        // The expanding wave: a wireframe sphere centered on you.
+        let sphere = SCNSphere(radius: 1)
+        waveMaterial.diffuse.contents = UIColor.white
+        waveMaterial.emission.contents = UIColor.white
+        waveMaterial.fillMode = .lines
+        waveMaterial.transparency = 0
+        sphere.materials = [waveMaterial]
+        waveNode.geometry = sphere
+        waveNode.position = listenerPosition
+        waveNode.scale = SCNVector3(0.01, 0.01, 0.01)
+        scene.rootNode.addChildNode(waveNode)
+
+        // Camera.
+        cameraNode.camera = SCNCamera()
+        cameraNode.camera?.fieldOfView = 55
+        scene.rootNode.addChildNode(cameraNode)
+        moveCamera(yaw: 0.35, pitch: 0.34)
+    }
+
+    /// Orbit the camera around the middle of the room.
+    func moveCamera(yaw: Float, pitch: Float) {
+        let target = SCNVector3(0, 1.0, -1.6)
+        let radius: Float = 6.4
+        cameraNode.position = SCNVector3(
+            target.x + radius * sin(yaw) * cos(pitch),
+            target.y + radius * sin(pitch),
+            target.z + radius * cos(yaw) * cos(pitch))
+        cameraNode.look(at: target)
+    }
+
+    /// Called every frame: expand the wave, glow objects it has passed,
+    /// fade the afterglow.
+    func update(elapsed: Double) {
+        let radius = Float(elapsed) * waveSpeed
+        if radius < 9 {
+            waveNode.scale = SCNVector3(radius, radius, radius)
+            waveMaterial.transparency = CGFloat(max(0, 0.5 - elapsed * 0.22))
+        } else {
+            waveMaterial.transparency = 0
+        }
+        for group in glowGroups {
+            let sinceArrival = elapsed - group.arrival
+            let brightness = sinceArrival < 0 ? 0 : exp(-sinceArrival * 0.45)
+            for material in group.materials {
+                material.emission.intensity = CGFloat(brightness)
+            }
+        }
+    }
+
+    // MARK: Room shell
+
+    private func darkMaterial(_ white: CGFloat) -> SCNMaterial {
+        let material = SCNMaterial()
+        material.diffuse.contents = UIColor(white: white, alpha: 1)
+        material.isDoubleSided = true
+        return material
+    }
+
+    private func buildRoom() {
+        // Floor.
+        let floor = SCNNode(geometry: SCNPlane(width: 7.4, height: 9.4))
+        floor.geometry?.materials = [darkMaterial(0.07)]
+        floor.eulerAngles.x = -.pi / 2
+        floor.position = SCNVector3(0, 0, -1.2)
+        scene.rootNode.addChildNode(floor)
+
+        // Back wall.
+        let back = SCNNode(geometry: SCNPlane(width: 7.4, height: 3.4))
+        back.geometry?.materials = [darkMaterial(0.05)]
+        back.position = SCNVector3(0, 1.7, -5.2)
+        scene.rootNode.addChildNode(back)
+
+        // Side walls.
+        for side: Float in [-1, 1] {
+            let wall = SCNNode(geometry: SCNPlane(width: 9.4, height: 3.4))
+            wall.geometry?.materials = [darkMaterial(0.04)]
+            wall.eulerAngles.y = side * .pi / 2
+            wall.position = SCNVector3(side * 3.7, 1.7, -1.2)
+            scene.rootNode.addChildNode(wall)
+        }
+    }
+
+    // MARK: Furniture from simple shapes
+
+    /// One box part of an object, registered for glowing.
+    private func box(_ group: GlowGroup, color: UIColor,
+                     _ w: CGFloat, _ h: CGFloat, _ d: CGFloat,
+                     at position: SCNVector3) -> SCNNode {
+        let geometry = SCNBox(width: w, height: h, depth: d, chamferRadius: 0.02)
+        let material = SCNMaterial()
+        material.diffuse.contents = color.withAlphaComponent(0.25)
+        material.emission.contents = color
+        material.emission.intensity = 0
+        geometry.materials = [material]
+        group.materials.append(material)
+        let node = SCNNode(geometry: geometry)
+        node.position = position
+        return node
+    }
+
+    private func buildObject(_ object: RoomObject) -> SCNNode {
+        let group = GlowGroup(object: object)
+        glowGroups.append(group)
+        let root = SCNNode()
+        root.position = SCNVector3(object.position.x, 0, object.position.z)
+        let c = object.color
+
+        switch object.name {
+        case "chair":
+            root.addChildNode(box(group, color: c, 0.5, 0.06, 0.5, at: SCNVector3(0, 0.48, 0)))       // seat
+            root.addChildNode(box(group, color: c, 0.5, 0.62, 0.06, at: SCNVector3(0, 0.85, -0.24)))  // back
+            for x: Float in [-0.21, 0.21] {
+                for z: Float in [-0.21, 0.21] {
+                    root.addChildNode(box(group, color: c, 0.05, 0.48, 0.05, at: SCNVector3(x, 0.24, z)))
+                }
+            }
+        case "table":
+            root.addChildNode(box(group, color: c, 1.5, 0.07, 0.9, at: SCNVector3(0, 0.78, 0)))       // top
+            for x: Float in [-0.66, 0.66] {
+                for z: Float in [-0.36, 0.36] {
+                    root.addChildNode(box(group, color: c, 0.07, 0.78, 0.07, at: SCNVector3(x, 0.39, z)))
+                }
+            }
+        case "sofa":
+            root.addChildNode(box(group, color: c, 1.9, 0.45, 0.85, at: SCNVector3(0, 0.32, 0)))      // base
+            root.addChildNode(box(group, color: c, 1.9, 0.75, 0.22, at: SCNVector3(0, 0.75, -0.34))) // back
+            root.addChildNode(box(group, color: c, 0.24, 0.35, 0.85, at: SCNVector3(-0.95, 0.62, 0))) // arms
+            root.addChildNode(box(group, color: c, 0.24, 0.35, 0.85, at: SCNVector3(0.95, 0.62, 0)))
+            root.addChildNode(box(group, color: c, 0.82, 0.16, 0.7, at: SCNVector3(-0.44, 0.6, 0.04))) // cushions
+            root.addChildNode(box(group, color: c, 0.82, 0.16, 0.7, at: SCNVector3(0.44, 0.6, 0.04)))
+        case "door":
+            root.addChildNode(box(group, color: c, 1.06, 2.24, 0.1, at: SCNVector3(0, 1.12, 0)))      // frame
+            root.addChildNode(box(group, color: c, 0.9, 2.08, 0.14, at: SCNVector3(0, 1.06, 0.02)))   // panel
+            root.addChildNode(box(group, color: c, 0.62, 0.8, 0.16, at: SCNVector3(0, 1.55, 0.03)))  // inset
+            root.addChildNode(box(group, color: c, 0.16, 0.05, 0.08, at: SCNVector3(0.34, 1.05, 0.12))) // handle
+        default:
+            break
+        }
+        return root
+    }
+}
 
 // MARK: - Sound
 
@@ -98,7 +235,7 @@ final class Sonifier {
     private let player = AVAudioPlayerNode()
     private var started = false
 
-    func ping(objects: [RoomObject], from origin: CGPoint) {
+    func ping() {
         if !started {
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: nil)
@@ -109,7 +246,7 @@ final class Sonifier {
         }
 
         let sampleRate = 44100.0
-        let duration = 1.8
+        let duration = 2.4
         let frames = AVAudioFrameCount(sampleRate * duration)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
@@ -120,12 +257,12 @@ final class Sonifier {
         // Add one fading sine burst to the buffer.
         func burst(at start: Double, freq: Double, pan: Double, volume: Double) {
             let startFrame = Int(start * sampleRate)
-            let length = Int(0.35 * sampleRate)
+            let length = Int(0.4 * sampleRate)
             for i in 0..<length {
                 let frame = startFrame + i
                 guard frame < Int(frames) else { break }
                 let t = Double(i) / sampleRate
-                let envelope = exp(-t * 14)               // fade out fast
+                let envelope = exp(-t * 12)               // fade out fast
                 let sample = Float(sin(2 * .pi * freq * t) * envelope * volume)
                 left[frame] += sample * Float(1 - max(pan, 0))   // pan -1...1
                 right[frame] += sample * Float(1 + min(pan, 0))
@@ -136,14 +273,12 @@ final class Sonifier {
         burst(at: 0, freq: 1400, pan: 0, volume: 0.5)
 
         // One echo per object: delay = distance, pan = direction, pitch = material.
-        for object in objects {
-            let dx = object.center.x - origin.x
-            let dy = object.center.y - origin.y
-            let distance = sqrt(dx * dx + dy * dy)        // 0...~1.2 normalized
-            burst(at: 0.12 + distance * 0.55,
+        for object in roomObjects {
+            let meters = Double(distance(from: listenerPosition, to: object.position))
+            burst(at: meters / Double(waveSpeed),
                   freq: object.pitch,
-                  pan: Double(dx) * 1.6,
-                  volume: 0.45 / (0.4 + distance))
+                  pan: Double(object.position.x) / 3.0,
+                  volume: 0.55 / (0.6 + meters * 0.35))
         }
 
         player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
@@ -151,28 +286,67 @@ final class Sonifier {
     }
 }
 
-// MARK: - View
+// MARK: - SceneKit view inside SwiftUI
+
+struct EchoSceneView: UIViewRepresentable {
+    let pingCount: Int
+    let yaw: Float
+    let pitch: Float
+
+    final class Coordinator: NSObject, SCNSceneRendererDelegate {
+        let echoScene = EchoScene()
+        var pingStart: TimeInterval? = nil
+        var pendingPing = false
+        var lastPingCount = 0
+
+        func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+            if pendingPing {
+                pingStart = time
+                pendingPing = false
+            }
+            guard let start = pingStart else { return }
+            echoScene.update(elapsed: time - start)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> SCNView {
+        let view = SCNView(frame: .zero)
+        view.scene = context.coordinator.echoScene.scene
+        view.backgroundColor = .black
+        view.antialiasingMode = .multisampling4X
+        view.preferredFramesPerSecond = 60
+        view.delegate = context.coordinator
+        view.isPlaying = true
+        return view
+    }
+
+    func updateUIView(_ view: SCNView, context: Context) {
+        context.coordinator.echoScene.moveCamera(yaw: yaw, pitch: pitch)
+        if pingCount != context.coordinator.lastPingCount {
+            context.coordinator.lastPingCount = pingCount
+            context.coordinator.pendingPing = true
+        }
+    }
+}
+
+// MARK: - Main view
 
 struct ContentView: View {
-    @State private var pingStart: Date? = nil
+    @State private var pingCount = 0
     @State private var hasTapped = false
+    @State private var yaw: Float = 0.35
+    @State private var pitch: Float = 0.34
+    @State private var dragStart: (yaw: Float, pitch: Float)? = nil
     private let sonifier = Sonifier()
-
-    /// You stand at the bottom center of the room.
-    private let origin = CGPoint(x: 0.5, y: 0.92)
-    /// Ripple speed in normalized units per second.
-    private let rippleSpeed = 0.45
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            // Redraw every frame so the ripple and afterglow animate.
-            TimelineView(.animation) { timeline in
-                Canvas { context, size in
-                    draw(context: context, size: size, now: timeline.date)
-                }
-            }
+            EchoSceneView(pingCount: pingCount, yaw: yaw, pitch: pitch)
+                .ignoresSafeArea()
 
             VStack {
                 Spacer()
@@ -180,7 +354,7 @@ struct ContentView: View {
                     Text("Tap anywhere")
                         .font(.title3)
                         .foregroundStyle(.white.opacity(0.85))
-                    Text("Headphones recommended")
+                    Text("Headphones recommended · Drag to look around")
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.45))
                         .padding(.top, 4)
@@ -190,77 +364,32 @@ struct ContentView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { ping(userInitiated: true) }
+        .gesture(
+            DragGesture(minimumDistance: 12)
+                .onChanged { value in
+                    if dragStart == nil { dragStart = (yaw, pitch) }
+                    guard let start = dragStart else { return }
+                    yaw = start.yaw - Float(value.translation.width) * 0.005
+                    pitch = min(1.1, max(0.05, start.pitch + Float(value.translation.height) * 0.005))
+                }
+                .onEnded { _ in dragStart = nil }
+        )
         .onAppear {
             // One automatic ping shortly after launch, so the first
-            // screen already shows the room appearing.
+            // screen already shows the 3D room appearing.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 if !hasTapped { ping(userInitiated: false) }
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("ECHO. Tap anywhere to send a ping and hear the room: a chair, a table, a door, and a sofa.")
+        .accessibilityLabel("ECHO. Tap anywhere to send a ping and hear the room: a chair, a table, a sofa, and a door. Drag to look around.")
         .accessibilityAddTraits(.isButton)
     }
 
     private func ping(userInitiated: Bool) {
         if userInitiated { hasTapped = true }
-        pingStart = Date()
-        sonifier.ping(objects: roomObjects, from: origin)
-    }
-
-    /// How brightly an object glows right now:
-    /// dark before the ripple reaches it, bright as it passes,
-    /// then a fading afterglow.
-    private func glow(for object: RoomObject, now: Date) -> Double {
-        guard let start = pingStart else { return 0 }
-        let dx = object.center.x - origin.x
-        let dy = object.center.y - origin.y
-        let distance = sqrt(dx * dx + dy * dy)
-        let arrival = distance / rippleSpeed          // when the ripple gets there
-        let elapsed = now.timeIntervalSince(start)
-        guard elapsed >= arrival else { return 0 }
-        return exp(-(elapsed - arrival) * 0.9)        // afterglow decay
-    }
-
-    private func draw(context: GraphicsContext, size: CGSize, now: Date) {
-        func point(_ p: CGPoint) -> CGPoint {
-            CGPoint(x: p.x * size.width, y: p.y * size.height)
-        }
-
-        // The expanding ripple ring.
-        if let start = pingStart {
-            let radius = now.timeIntervalSince(start) * rippleSpeed
-            if radius < 1.4 {
-                let center = point(origin)
-                let r = radius * size.width
-                let ring = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r,
-                                                  width: r * 2, height: r * 2))
-                context.stroke(ring,
-                               with: .color(.white.opacity(max(0, 0.35 - radius * 0.22))),
-                               lineWidth: 1.5)
-            }
-        }
-
-        // Room objects as glowing line outlines.
-        for object in roomObjects {
-            let brightness = glow(for: object, now: now)
-            guard brightness > 0.01 else { continue }
-            var path = Path()
-            for (a, b) in object.segments {
-                path.move(to: point(a))
-                path.addLine(to: point(b))
-            }
-            // Soft halo first, then the crisp line on top.
-            context.stroke(path, with: .color(object.color.opacity(brightness * 0.35)),
-                           lineWidth: 7)
-            context.stroke(path, with: .color(object.color.opacity(brightness)),
-                           lineWidth: 2.5)
-        }
-
-        // You: a small dot at the bottom center.
-        let you = point(origin)
-        context.fill(Path(ellipseIn: CGRect(x: you.x - 4, y: you.y - 4, width: 8, height: 8)),
-                     with: .color(.white.opacity(0.8)))
+        pingCount += 1
+        sonifier.ping()
     }
 }
 
