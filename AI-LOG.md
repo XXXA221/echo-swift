@@ -36,3 +36,4 @@ understand the app.
   instead of emission intensity, labeled vector construction.
 
 - 2026-12-30: retrigger cloud build after runner allocation failure (infrastructure, not code).
+- 2026-12-30: retrigger again after Run #4 runner allocation failure (infrastructure, not code).
