@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import SceneKit
 import AVFoundation
 
@@ -28,20 +29,25 @@ struct RoomObject {
     let position: SCNVector3
 }
 
+/// Short helper so every vector below reads the same way.
+func v3(_ x: Float, _ y: Float, _ z: Float) -> SCNVector3 {
+    SCNVector3(x: x, y: y, z: z)
+}
+
 /// Where you stand in the room. The wave starts here.
-let listenerPosition = SCNVector3(0, 1.4, 2.8)
+let listenerPosition = v3(0, 1.4, 2.8)
 /// Wave speed in meters per second (slowed down so you can watch it).
 let waveSpeed: Float = 3.2
 
 let roomObjects: [RoomObject] = [
     RoomObject(name: "chair", color: .systemYellow, pitch: 520,
-               position: SCNVector3(-1.7, 0.6, -0.8)),
+               position: v3(-1.7, 0.6, -0.8)),
     RoomObject(name: "table", color: .systemYellow, pitch: 440,
-               position: SCNVector3(0.3, 0.6, -2.0)),
+               position: v3(0.3, 0.6, -2.0)),
     RoomObject(name: "sofa", color: .systemPurple, pitch: 330,
-               position: SCNVector3(-1.8, 0.6, -4.2)),
+               position: v3(-1.8, 0.6, -4.2)),
     RoomObject(name: "door", color: .systemBlue, pitch: 880,
-               position: SCNVector3(2.2, 1.1, -4.9)),
+               position: v3(2.2, 1.1, -4.9)),
 ]
 
 func distance(from a: SCNVector3, to b: SCNVector3) -> Float {
@@ -54,8 +60,10 @@ func distance(from a: SCNVector3, to b: SCNVector3) -> Float {
 /// Collects every material of one object so we can glow them together.
 final class GlowGroup {
     var materials: [SCNMaterial] = []
+    let color: UIColor
     let arrival: Double   // seconds after the ping when the wave arrives
     init(object: RoomObject) {
+        color = object.color
         arrival = Double(distance(from: listenerPosition, to: object.position) / waveSpeed)
     }
 }
@@ -92,7 +100,7 @@ final class EchoScene {
         sphere.materials = [waveMaterial]
         waveNode.geometry = sphere
         waveNode.position = listenerPosition
-        waveNode.scale = SCNVector3(0.01, 0.01, 0.01)
+        waveNode.scale = v3(0.01, 0.01, 0.01)
         scene.rootNode.addChildNode(waveNode)
 
         // Camera.
@@ -104,9 +112,9 @@ final class EchoScene {
 
     /// Orbit the camera around the middle of the room.
     func moveCamera(yaw: Float, pitch: Float) {
-        let target = SCNVector3(0, 1.0, -1.6)
+        let target = v3(0, 1.0, -1.6)
         let radius: Float = 6.4
-        cameraNode.position = SCNVector3(
+        cameraNode.position = v3(
             target.x + radius * sin(yaw) * cos(pitch),
             target.y + radius * sin(pitch),
             target.z + radius * cos(yaw) * cos(pitch))
@@ -118,16 +126,17 @@ final class EchoScene {
     func update(elapsed: Double) {
         let radius = Float(elapsed) * waveSpeed
         if radius < 9 {
-            waveNode.scale = SCNVector3(radius, radius, radius)
+            waveNode.scale = v3(radius, radius, radius)
             waveMaterial.transparency = CGFloat(max(0, 0.5 - elapsed * 0.22))
         } else {
             waveMaterial.transparency = 0
         }
         for group in glowGroups {
             let sinceArrival = elapsed - group.arrival
-            let brightness = sinceArrival < 0 ? 0 : exp(-sinceArrival * 0.45)
+            let brightness: Double = sinceArrival < 0 ? 0.0 : exp(-sinceArrival * 0.45)
             for material in group.materials {
-                material.emission.intensity = CGFloat(brightness)
+                material.emission.contents =
+                    group.color.withAlphaComponent(CGFloat(brightness))
             }
         }
     }
@@ -146,13 +155,13 @@ final class EchoScene {
         let floor = SCNNode(geometry: SCNPlane(width: 7.4, height: 9.4))
         floor.geometry?.materials = [darkMaterial(0.07)]
         floor.eulerAngles.x = -.pi / 2
-        floor.position = SCNVector3(0, 0, -1.2)
+        floor.position = v3(0, 0, -1.2)
         scene.rootNode.addChildNode(floor)
 
         // Back wall.
         let back = SCNNode(geometry: SCNPlane(width: 7.4, height: 3.4))
         back.geometry?.materials = [darkMaterial(0.05)]
-        back.position = SCNVector3(0, 1.7, -5.2)
+        back.position = v3(0, 1.7, -5.2)
         scene.rootNode.addChildNode(back)
 
         // Side walls.
@@ -160,7 +169,7 @@ final class EchoScene {
             let wall = SCNNode(geometry: SCNPlane(width: 9.4, height: 3.4))
             wall.geometry?.materials = [darkMaterial(0.04)]
             wall.eulerAngles.y = side * .pi / 2
-            wall.position = SCNVector3(side * 3.7, 1.7, -1.2)
+            wall.position = v3(side * 3.7, 1.7, -1.2)
             scene.rootNode.addChildNode(wall)
         }
     }
@@ -174,8 +183,7 @@ final class EchoScene {
         let geometry = SCNBox(width: w, height: h, depth: d, chamferRadius: 0.02)
         let material = SCNMaterial()
         material.diffuse.contents = color.withAlphaComponent(0.25)
-        material.emission.contents = color
-        material.emission.intensity = 0
+        material.emission.contents = color.withAlphaComponent(0)
         geometry.materials = [material]
         group.materials.append(material)
         let node = SCNNode(geometry: geometry)
@@ -187,37 +195,37 @@ final class EchoScene {
         let group = GlowGroup(object: object)
         glowGroups.append(group)
         let root = SCNNode()
-        root.position = SCNVector3(object.position.x, 0, object.position.z)
+        root.position = v3(object.position.x, 0, object.position.z)
         let c = object.color
 
         switch object.name {
         case "chair":
-            root.addChildNode(box(group, color: c, 0.5, 0.06, 0.5, at: SCNVector3(0, 0.48, 0)))       // seat
-            root.addChildNode(box(group, color: c, 0.5, 0.62, 0.06, at: SCNVector3(0, 0.85, -0.24)))  // back
+            root.addChildNode(box(group, color: c, 0.5, 0.06, 0.5, at: v3(0, 0.48, 0)))       // seat
+            root.addChildNode(box(group, color: c, 0.5, 0.62, 0.06, at: v3(0, 0.85, -0.24)))  // back
             for x: Float in [-0.21, 0.21] {
                 for z: Float in [-0.21, 0.21] {
-                    root.addChildNode(box(group, color: c, 0.05, 0.48, 0.05, at: SCNVector3(x, 0.24, z)))
+                    root.addChildNode(box(group, color: c, 0.05, 0.48, 0.05, at: v3(x, 0.24, z)))
                 }
             }
         case "table":
-            root.addChildNode(box(group, color: c, 1.5, 0.07, 0.9, at: SCNVector3(0, 0.78, 0)))       // top
+            root.addChildNode(box(group, color: c, 1.5, 0.07, 0.9, at: v3(0, 0.78, 0)))       // top
             for x: Float in [-0.66, 0.66] {
                 for z: Float in [-0.36, 0.36] {
-                    root.addChildNode(box(group, color: c, 0.07, 0.78, 0.07, at: SCNVector3(x, 0.39, z)))
+                    root.addChildNode(box(group, color: c, 0.07, 0.78, 0.07, at: v3(x, 0.39, z)))
                 }
             }
         case "sofa":
-            root.addChildNode(box(group, color: c, 1.9, 0.45, 0.85, at: SCNVector3(0, 0.32, 0)))      // base
-            root.addChildNode(box(group, color: c, 1.9, 0.75, 0.22, at: SCNVector3(0, 0.75, -0.34))) // back
-            root.addChildNode(box(group, color: c, 0.24, 0.35, 0.85, at: SCNVector3(-0.95, 0.62, 0))) // arms
-            root.addChildNode(box(group, color: c, 0.24, 0.35, 0.85, at: SCNVector3(0.95, 0.62, 0)))
-            root.addChildNode(box(group, color: c, 0.82, 0.16, 0.7, at: SCNVector3(-0.44, 0.6, 0.04))) // cushions
-            root.addChildNode(box(group, color: c, 0.82, 0.16, 0.7, at: SCNVector3(0.44, 0.6, 0.04)))
+            root.addChildNode(box(group, color: c, 1.9, 0.45, 0.85, at: v3(0, 0.32, 0)))      // base
+            root.addChildNode(box(group, color: c, 1.9, 0.75, 0.22, at: v3(0, 0.75, -0.34))) // back
+            root.addChildNode(box(group, color: c, 0.24, 0.35, 0.85, at: v3(-0.95, 0.62, 0))) // arms
+            root.addChildNode(box(group, color: c, 0.24, 0.35, 0.85, at: v3(0.95, 0.62, 0)))
+            root.addChildNode(box(group, color: c, 0.82, 0.16, 0.7, at: v3(-0.44, 0.6, 0.04))) // cushions
+            root.addChildNode(box(group, color: c, 0.82, 0.16, 0.7, at: v3(0.44, 0.6, 0.04)))
         case "door":
-            root.addChildNode(box(group, color: c, 1.06, 2.24, 0.1, at: SCNVector3(0, 1.12, 0)))      // frame
-            root.addChildNode(box(group, color: c, 0.9, 2.08, 0.14, at: SCNVector3(0, 1.06, 0.02)))   // panel
-            root.addChildNode(box(group, color: c, 0.62, 0.8, 0.16, at: SCNVector3(0, 1.55, 0.03)))  // inset
-            root.addChildNode(box(group, color: c, 0.16, 0.05, 0.08, at: SCNVector3(0.34, 1.05, 0.12))) // handle
+            root.addChildNode(box(group, color: c, 1.06, 2.24, 0.1, at: v3(0, 1.12, 0)))      // frame
+            root.addChildNode(box(group, color: c, 0.9, 2.08, 0.14, at: v3(0, 1.06, 0.02)))   // panel
+            root.addChildNode(box(group, color: c, 0.62, 0.8, 0.16, at: v3(0, 1.55, 0.03)))  // inset
+            root.addChildNode(box(group, color: c, 0.16, 0.05, 0.08, at: v3(0.34, 1.05, 0.12))) // handle
         default:
             break
         }
@@ -293,13 +301,22 @@ struct EchoSceneView: UIViewRepresentable {
     let yaw: Float
     let pitch: Float
 
-    final class Coordinator: NSObject, SCNSceneRendererDelegate {
+    final class Coordinator: NSObject {
         let echoScene = EchoScene()
         var pingStart: TimeInterval? = nil
         var pendingPing = false
         var lastPingCount = 0
+        private var displayLink: CADisplayLink? = nil
 
-        func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+        func start() {
+            guard displayLink == nil else { return }
+            let link = CADisplayLink(target: self, selector: #selector(tick))
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+        }
+
+        @objc private func tick() {
+            let time = CACurrentMediaTime()
             if pendingPing {
                 pingStart = time
                 pendingPing = false
@@ -317,8 +334,8 @@ struct EchoSceneView: UIViewRepresentable {
         view.backgroundColor = .black
         view.antialiasingMode = .multisampling4X
         view.preferredFramesPerSecond = 60
-        view.delegate = context.coordinator
         view.isPlaying = true
+        context.coordinator.start()
         return view
     }
 
@@ -391,8 +408,4 @@ struct ContentView: View {
         pingCount += 1
         sonifier.ping()
     }
-}
-
-#Preview {
-    ContentView()
 }

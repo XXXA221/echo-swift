@@ -30,3 +30,7 @@ understand the app.
   a dark 3D room, furniture built from simple boxes, an expanding
   wireframe wave sphere, objects glowing as the wave reaches them,
   drag to orbit the camera. Sound encoding unchanged.
+- Fix attempt (Muse): first 3D cloud build failed at compile
+  (exit 65, log not visible without sign-in). Replaced the SceneKit
+  render delegate with CADisplayLink, glow via emission color alpha
+  instead of emission intensity, labeled vector construction.
