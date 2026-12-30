@@ -34,3 +34,5 @@ understand the app.
   (exit 65, log not visible without sign-in). Replaced the SceneKit
   render delegate with CADisplayLink, glow via emission color alpha
   instead of emission intensity, labeled vector construction.
+
+- 2026-12-30: retrigger cloud build after runner allocation failure (infrastructure, not code).
