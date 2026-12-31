@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 import SceneKit
 import AVFoundation
+import QuartzCore
+import Foundation
 
 // MARK: - ECHO core prototype, 3D version (step 3, low fidelity)
 //
@@ -51,8 +53,10 @@ let roomObjects: [RoomObject] = [
 ]
 
 func distance(from a: SCNVector3, to b: SCNVector3) -> Float {
-    let dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z
-    return sqrt(dx * dx + dy * dy + dz * dz)
+    let dx: Float = a.x - b.x
+    let dy: Float = a.y - b.y
+    let dz: Float = a.z - b.z
+    return sqrtf(dx * dx + dy * dy + dz * dz)
 }
 
 // MARK: - Building the 3D room
@@ -115,9 +119,9 @@ final class EchoScene {
         let target = v3(0, 1.0, -1.6)
         let radius: Float = 6.4
         cameraNode.position = v3(
-            target.x + radius * sin(yaw) * cos(pitch),
-            target.y + radius * sin(pitch),
-            target.z + radius * cos(yaw) * cos(pitch))
+            target.x + radius * sinf(yaw) * cosf(pitch),
+            target.y + radius * sinf(pitch),
+            target.z + radius * cosf(yaw) * cosf(pitch))
         cameraNode.look(at: target)
     }
 
@@ -154,7 +158,7 @@ final class EchoScene {
         // Floor.
         let floor = SCNNode(geometry: SCNPlane(width: 7.4, height: 9.4))
         floor.geometry?.materials = [darkMaterial(0.07)]
-        floor.eulerAngles.x = -.pi / 2
+        floor.eulerAngles = v3(-Float.pi / 2, 0, 0)
         floor.position = v3(0, 0, -1.2)
         scene.rootNode.addChildNode(floor)
 
@@ -165,10 +169,11 @@ final class EchoScene {
         scene.rootNode.addChildNode(back)
 
         // Side walls.
-        for side: Float in [-1, 1] {
+        let sides: [Float] = [-1, 1]
+        for side in sides {
             let wall = SCNNode(geometry: SCNPlane(width: 9.4, height: 3.4))
             wall.geometry?.materials = [darkMaterial(0.04)]
-            wall.eulerAngles.y = side * .pi / 2
+            wall.eulerAngles = v3(0, side * Float.pi / 2, 0)
             wall.position = v3(side * 3.7, 1.7, -1.2)
             scene.rootNode.addChildNode(wall)
         }
@@ -202,15 +207,18 @@ final class EchoScene {
         case "chair":
             root.addChildNode(box(group, color: c, 0.5, 0.06, 0.5, at: v3(0, 0.48, 0)))       // seat
             root.addChildNode(box(group, color: c, 0.5, 0.62, 0.06, at: v3(0, 0.85, -0.24)))  // back
-            for x: Float in [-0.21, 0.21] {
-                for z: Float in [-0.21, 0.21] {
+            let legXs: [Float] = [-0.21, 0.21]
+            for x in legXs {
+                for z in legXs {
                     root.addChildNode(box(group, color: c, 0.05, 0.48, 0.05, at: v3(x, 0.24, z)))
                 }
             }
         case "table":
             root.addChildNode(box(group, color: c, 1.5, 0.07, 0.9, at: v3(0, 0.78, 0)))       // top
-            for x: Float in [-0.66, 0.66] {
-                for z: Float in [-0.36, 0.36] {
+            let legXs: [Float] = [-0.66, 0.66]
+            let legZs: [Float] = [-0.36, 0.36]
+            for x in legXs {
+                for z in legZs {
                     root.addChildNode(box(group, color: c, 0.07, 0.78, 0.07, at: v3(x, 0.39, z)))
                 }
             }
@@ -258,8 +266,9 @@ final class Sonifier {
         let frames = AVAudioFrameCount(sampleRate * duration)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
-              let left = buffer.floatChannelData?[0],
-              let right = buffer.floatChannelData?[1] else { return }
+              let channels = buffer.floatChannelData else { return }
+        let left: UnsafeMutablePointer<Float> = channels[0]
+        let right: UnsafeMutablePointer<Float> = channels[1]
         buffer.frameLength = frames
 
         // Add one fading sine burst to the buffer.
@@ -315,7 +324,7 @@ struct EchoSceneView: UIViewRepresentable {
             displayLink = link
         }
 
-        @objc private func tick() {
+        @objc func tick() {
             let time = CACurrentMediaTime()
             if pendingPing {
                 pingStart = time
@@ -332,7 +341,6 @@ struct EchoSceneView: UIViewRepresentable {
         let view = SCNView(frame: .zero)
         view.scene = context.coordinator.echoScene.scene
         view.backgroundColor = .black
-        view.antialiasingMode = .multisampling4X
         view.preferredFramesPerSecond = 60
         view.isPlaying = true
         context.coordinator.start()
@@ -355,7 +363,9 @@ struct ContentView: View {
     @State private var hasTapped = false
     @State private var yaw: Float = 0.35
     @State private var pitch: Float = 0.34
-    @State private var dragStart: (yaw: Float, pitch: Float)? = nil
+    @State private var dragStartYaw: Float = 0
+    @State private var dragStartPitch: Float = 0
+    @State private var isDragging = false
     private let sonifier = Sonifier()
 
     var body: some View {
@@ -370,10 +380,10 @@ struct ContentView: View {
                 if !hasTapped {
                     Text("Tap anywhere")
                         .font(.title3)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundColor(Color.white.opacity(0.85))
                     Text("Headphones recommended · Drag to look around")
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.45))
+                        .foregroundColor(Color.white.opacity(0.45))
                         .padding(.top, 4)
                 }
                 Spacer().frame(height: 90)
@@ -384,12 +394,15 @@ struct ContentView: View {
         .gesture(
             DragGesture(minimumDistance: 12)
                 .onChanged { value in
-                    if dragStart == nil { dragStart = (yaw, pitch) }
-                    guard let start = dragStart else { return }
-                    yaw = start.yaw - Float(value.translation.width) * 0.005
-                    pitch = min(1.1, max(0.05, start.pitch + Float(value.translation.height) * 0.005))
+                    if !isDragging {
+                        isDragging = true
+                        dragStartYaw = yaw
+                        dragStartPitch = pitch
+                    }
+                    yaw = dragStartYaw - Float(value.translation.width) * 0.005
+                    pitch = min(Float(1.1), max(Float(0.05), dragStartPitch + Float(value.translation.height) * 0.005))
                 }
-                .onEnded { _ in dragStart = nil }
+                .onEnded { _ in isDragging = false }
         )
         .onAppear {
             // One automatic ping shortly after launch, so the first
