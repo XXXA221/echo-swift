@@ -45,3 +45,15 @@ jobs:
         with:
           name: simulator-screenshot
           path: screenshot.png
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild -project Echo.xcodeproj -scheme Echo -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build-ipa CODE_SIGNING_ALLOWED=NO build
+          mkdir -p Payload
+          cp -R build-ipa/Build/Products/Release-iphoneos/Echo.app Payload/
+          zip -r Echo.ipa Payload
+          ls -lh Echo.ipa
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: echo-ipa
+          path: Echo.ipa
