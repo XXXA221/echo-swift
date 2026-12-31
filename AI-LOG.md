@@ -42,3 +42,5 @@ understand the app.
   imports, whole-vector eulerAngles, typed loop arrays, no tuple
   @State, explicit audio channel pointers, foregroundColor.
   Defensive fixes after macos-latest compile failure (exit 65).
+- 2026-12-31: compile fix (Muse): SCNBox parameter is `length:`,
+  not `depth:` (ContentView.swift:188).

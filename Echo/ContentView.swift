@@ -185,7 +185,7 @@ final class EchoScene {
     private func box(_ group: GlowGroup, color: UIColor,
                      _ w: CGFloat, _ h: CGFloat, _ d: CGFloat,
                      at position: SCNVector3) -> SCNNode {
-        let geometry = SCNBox(width: w, height: h, depth: d, chamferRadius: 0.02)
+        let geometry = SCNBox(width: w, height: h, length: d, chamferRadius: 0.02)
         let material = SCNMaterial()
         material.diffuse.contents = color.withAlphaComponent(0.25)
         material.emission.contents = color.withAlphaComponent(0)
