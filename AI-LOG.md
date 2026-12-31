@@ -44,3 +44,16 @@ understand the app.
   Defensive fixes after macos-latest compile failure (exit 65).
 - 2026-12-31: compile fix (Muse): SCNBox parameter is `length:`,
   not `depth:` (ContentView.swift:188).
+
+## 2026-12-31 — tongue-click input + full journey
+
+- Design idea from the entrant's question "can this really train
+  anyone, is there a more innovative way": agreed to make the
+  user's own tongue click the ping, like real echolocation.
+- Code assistance (Muse): microphone click detection with
+  AVAudioEngine (loud peak + high zero-crossing rate, cooldown,
+  deaf period after each ping so echoes cannot retrigger; tap
+  fallback, simulator falls back automatically), microphone
+  permission text, and the full stage journey (hook, distance,
+  direction, material, dark-room find-the-door, finale with
+  safety disclaimer) reusing the 3D room.
