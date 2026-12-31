@@ -37,3 +37,4 @@ understand the app.
 
 - 2026-12-30: retrigger cloud build after runner allocation failure (infrastructure, not code).
 - 2026-12-30: retrigger again after Run #4 runner allocation failure (infrastructure, not code).
+- 2026-12-31: retrigger cloud build after repeated runner allocation failures (infrastructure, not code).
